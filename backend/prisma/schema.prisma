@@ -1,0 +1,168 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  ADMIN      @map("admin")
+  PHARMACIST @map("pharmacist")
+  CUSTOMER   @map("customer")
+
+  @@map("app_role")
+}
+
+enum OrderStatus {
+  PENDING    @map("pending")
+  CONFIRMED  @map("confirmed")
+  PROCESSING @map("processing")
+  READY      @map("ready")
+  SHIPPED    @map("shipped")
+  COMPLETED  @map("completed")
+  CANCELLED  @map("cancelled")
+
+  @@map("order_status")
+}
+
+enum PrescriptionStatus {
+  PENDING      @map("pending")
+  UNDER_REVIEW @map("under_review")
+  APPROVED     @map("approved")
+  REJECTED     @map("rejected")
+
+  @@map("prescription_status")
+}
+
+model User {
+  id          String    @id @db.Uuid
+  fullName    String?   @map("full_name")
+  phone       String?   @unique
+  role        UserRole  @default(CUSTOMER)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime  @default(now()) @map("updated_at") @db.Timestamptz(6)
+  orders      Order[]
+  prescriptions Prescription[] @relation("PrescriptionCustomer")
+  reviewedPrescriptions Prescription[] @relation("PrescriptionReviewer")
+  reviews     PrescriptionReview[]
+
+  @@map("profiles")
+}
+
+model Category {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  nameAr      String   @unique @map("name")
+  description String?
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  products    Product[]
+
+  @@map("medicine_categories")
+}
+
+model Product {
+  id                   String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  categoryId           String?   @map("category_id") @db.Uuid
+  category             Category? @relation(fields: [categoryId], references: [id])
+  nameAr               String    @map("name")
+  nameEn               String?   @map("generic_name")
+  barcode              String?   @unique
+  description          String?
+  requiresPrescription Boolean   @default(false) @map("requires_prescription")
+  imageUrl             String?   @map("image_url")
+  isActive             Boolean   @default(true) @map("is_active")
+  createdAt            DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime  @default(now()) @map("updated_at") @db.Timestamptz(6)
+  batches              ProductBatch[]
+  orderItems           OrderItem[]
+
+  @@index([categoryId])
+  @@map("medicines")
+}
+
+model ProductBatch {
+  id                 String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  productId          String   @map("medicine_id") @db.Uuid
+  product            Product  @relation(fields: [productId], references: [id], onDelete: Restrict)
+  batchNumber        String   @map("batch_number")
+  expiryDate         DateTime @map("expiry_date") @db.Date
+  purchasePrice      Decimal  @default(0) @map("purchase_price") @db.Decimal(12, 2)
+  sellingPrice       Decimal  @map("selling_price") @db.Decimal(12, 2)
+  quantityAvailable  Int      @default(0) @map("quantity")
+  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  receivedAt         DateTime @default(now()) @map("received_at") @db.Timestamptz(6)
+  orderItems         OrderItem[]
+
+  @@index([expiryDate])
+  @@map("inventory_batches")
+}
+
+model Prescription {
+  id          String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  customerId  String             @map("customer_id") @db.Uuid
+  customer    User               @relation("PrescriptionCustomer", fields: [customerId], references: [id])
+  imageUrl    String             @map("image_path")
+  notes       String?
+  status      PrescriptionStatus @default(PENDING)
+  reviewNote  String?            @map("review_notes")
+  reviewedById String?           @map("reviewed_by") @db.Uuid
+  reviewedBy  User?              @relation("PrescriptionReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  reviewedAt  DateTime?          @map("reviewed_at") @db.Timestamptz(6)
+  createdAt   DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime           @default(now()) @map("updated_at") @db.Timestamptz(6)
+  reviews     PrescriptionReview[]
+  orders      Order[]
+
+  @@map("prescriptions")
+}
+
+model PrescriptionReview {
+  id             String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  prescriptionId String             @map("prescription_id") @db.Uuid
+  prescription   Prescription       @relation(fields: [prescriptionId], references: [id], onDelete: Cascade)
+  reviewerId     String             @map("reviewer_id") @db.Uuid
+  reviewer       User               @relation(fields: [reviewerId], references: [id])
+  decision       PrescriptionStatus
+  notes          String?
+  createdAt      DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@map("prescription_reviews")
+}
+
+model Order {
+  id          String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  customerId  String      @map("customer_id") @db.Uuid
+  customer    User        @relation(fields: [customerId], references: [id])
+  prescriptionId String?  @map("prescription_id") @db.Uuid
+  prescription Prescription? @relation(fields: [prescriptionId], references: [id], onDelete: SetNull)
+  status      OrderStatus @default(PENDING)
+  subtotal    Decimal     @default(0) @db.Decimal(12, 2)
+  deliveryFee Decimal     @default(0) @map("delivery_fee") @db.Decimal(12, 2)
+  discount    Decimal     @default(0) @db.Decimal(12, 2)
+  total       Decimal     @default(0) @db.Decimal(12, 2)
+  customerNote String?    @map("customer_notes")
+  items       OrderItem[]
+  createdAt   DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime    @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  @@index([customerId, createdAt])
+  @@index([status, createdAt])
+  @@map("orders")
+}
+
+model OrderItem {
+  id        String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  orderId   String       @map("order_id") @db.Uuid
+  order     Order        @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId String       @map("medicine_id") @db.Uuid
+  product   Product      @relation(fields: [productId], references: [id])
+  batchId   String?      @map("batch_id") @db.Uuid
+  batch     ProductBatch? @relation(fields: [batchId], references: [id])
+  quantity  Int
+  unitPrice Decimal      @map("unit_price") @db.Decimal(12, 2)
+  lineTotal Decimal      @default(dbgenerated()) @map("line_total") @db.Decimal(12, 2)
+  createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@map("order_items")
+}

@@ -1,0 +1,61 @@
+name: Build DR Saleh Android APKs
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'customer_app/**'
+      - 'staff_app/**'
+      - '.github/workflows/build-android-apks.yml'
+
+jobs:
+  build:
+    name: Build ${{ matrix.app }} APK
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - app: customer
+            directory: customer_app
+            project_name: dr_saleh_customer
+          - app: staff
+            directory: staff_app
+            project_name: dr_saleh_staff
+    defaults:
+      run:
+        working-directory: ${{ matrix.directory }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Generate Android project files
+        run: flutter create --platforms=android --project-name "${{ matrix.project_name }}" .
+      - name: Install dependencies
+        run: flutter pub get
+      - name: Analyze Dart code
+        run: flutter analyze
+      - name: Build release APK
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+        run: >-
+          flutter build apk --release
+          --dart-define=SUPABASE_URL="$SUPABASE_URL"
+          --dart-define=SUPABASE_PUBLISHABLE_KEY="$SUPABASE_PUBLISHABLE_KEY"
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: dr-saleh-${{ matrix.app }}-apk
+          path: ${{ matrix.directory }}/build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+          retention-days: 14

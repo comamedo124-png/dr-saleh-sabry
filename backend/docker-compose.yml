@@ -1,0 +1,20 @@
+services:
+  db:
+    image: postgres:16
+    container_name: dr_saleh_sabry_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: pharmacy_db
+      POSTGRES_USER: pharmacy
+      POSTGRES_PASSWORD: change_me_now
+    ports:
+      - "5432:5432"
+    volumes:
+      - pharmacy_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pharmacy -d pharmacy_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+volumes:
+  pharmacy_pgdata:
