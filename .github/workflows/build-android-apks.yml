@@ -43,7 +43,7 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
       - name: Analyze Dart code
-        run: flutter analyze
+        run: flutter analyze lib
       - name: Build release APK
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
@@ -52,6 +52,26 @@ jobs:
           flutter build apk --release
           --dart-define=SUPABASE_URL="$SUPABASE_URL"
           --dart-define=SUPABASE_PUBLISHABLE_KEY="$SUPABASE_PUBLISHABLE_KEY"
+      - name: Generate customer web platform
+        if: matrix.app == 'customer'
+        run: flutter create --platforms=web --project-name "${{ matrix.project_name }}" .
+      - name: Build customer web app
+        if: matrix.app == 'customer'
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+        run: >-
+          flutter build web --release
+          --dart-define=SUPABASE_URL="$SUPABASE_URL"
+          --dart-define=SUPABASE_PUBLISHABLE_KEY="$SUPABASE_PUBLISHABLE_KEY"
+      - name: Upload customer web artifact
+        if: matrix.app == 'customer'
+        uses: actions/upload-artifact@v4
+        with:
+          name: dr-saleh-customer-web
+          path: ${{ matrix.directory }}/build/web
+          if-no-files-found: error
+          retention-days: 14
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:

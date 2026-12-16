@@ -1,4 +1,3 @@
-import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:image_picker/image_picker.dart';
@@ -14,7 +13,7 @@ Future<void> main() async {
   if (supabaseUrl.isEmpty || supabaseKey.isEmpty) {
     runApp(const ConfigErrorApp()); return;
   }
-  await Supabase.initialize(url: supabaseUrl, anonKey: supabaseKey);
+  await Supabase.initialize(url: supabaseUrl, publishableKey: supabaseKey);
   runApp(const PharmacyApp());
 }
 
@@ -43,7 +42,7 @@ class _LoginPageState extends State<LoginPage> {
 class HomePage extends StatefulWidget { const HomePage({super.key}); @override State<HomePage> createState()=>_HomePageState(); }
 class _HomePageState extends State<HomePage> {
  int tab=0;
- @override Widget build(BuildContext context) { final pages = false ? [const CatalogPage(staff:true),const InventoryPage(),const OrdersPage(),const PrescriptionsPage()] : [const CatalogPage(staff:false),const MyOrdersPage(),const UploadPrescriptionPage()]; final labels=false?['الأدوية','المخزون','الطلبات','الروشتات']:['الأدوية','طلباتي','رفع روشتة']; return Scaffold(appBar:AppBar(title:const Text('DR saleh sabry'),actions:[IconButton(onPressed:()=>db.auth.signOut(),icon:const Icon(Icons.logout))]),body:pages[tab],bottomNavigationBar:NavigationBar(selectedIndex:tab,onDestinationSelected:(v)=>setState(()=>tab=v),destinations:List.generate(labels.length,(i)=>NavigationDestination(icon:Icon([Icons.medication,Icons.receipt_long,Icons.inventory,Icons.fact_check][i]),label:labels[i])))); }
+ @override Widget build(BuildContext context) { const pages = [CatalogPage(staff:false),MyOrdersPage(),UploadPrescriptionPage()]; const labels=['الأدوية','طلباتي','رفع روشتة']; return Scaffold(appBar:AppBar(title:const Text('DR saleh sabry'),actions:[IconButton(onPressed:()=>db.auth.signOut(),icon:const Icon(Icons.logout))]),body:pages[tab],bottomNavigationBar:NavigationBar(selectedIndex:tab,onDestinationSelected:(v)=>setState(()=>tab=v),destinations:List.generate(labels.length,(i)=>NavigationDestination(icon:Icon([Icons.medication,Icons.receipt_long,Icons.inventory][i]),label:labels[i])))); }
 }
 
 class CatalogPage extends StatefulWidget { final bool staff; const CatalogPage({super.key,required this.staff}); @override State<CatalogPage> createState()=>_CatalogPageState(); }
@@ -60,7 +59,6 @@ class _InventoryPageState extends State<InventoryPage> {
 }
 
 class OrdersPage extends StatefulWidget { const OrdersPage({super.key}); @override State<OrdersPage> createState()=>_OrdersPageState(); }
-class OrdersPageState extends State<OrdersPage> {}
 class _OrdersPageState extends State<OrdersPage> {
  Future<List<Map<String,dynamic>>> load() async=>List<Map<String,dynamic>>.from(await db.from('orders').select('id,status,total,created_at,customer_id').order('created_at',ascending:false));
  Future<void> status(String id,String value) async { await db.from('orders').update({'status':value}).eq('id',id); setState((){}); }
@@ -76,7 +74,7 @@ class _MyOrdersPageState extends State<MyOrdersPage> {
 class UploadPrescriptionPage extends StatefulWidget { const UploadPrescriptionPage({super.key}); @override State<UploadPrescriptionPage> createState()=>_UploadPrescriptionPageState(); }
 class _UploadPrescriptionPageState extends State<UploadPrescriptionPage> {
  final notes=TextEditingController(); bool busy=false;
- Future<void> upload() async { final x=await ImagePicker().pickImage(source:ImageSource.gallery,imageQuality:85); if(x==null)return; setState(()=>busy=true); try { final uid=db.auth.currentUser!.id, path='$uid/${DateTime.now().millisecondsSinceEpoch}_${x.name}'; await db.storage.from('prescriptions').upload(path,File(x.path)); await db.from('prescriptions').insert({'customer_id':uid,'image_path':path,'notes':notes.text.trim()}); if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('تم رفع الروشتة'))); } catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('فشل الرفع: $e')));} finally{if(mounted)setState(()=>busy=false);} }
+ Future<void> upload() async { final x=await ImagePicker().pickImage(source:ImageSource.gallery,imageQuality:85); if(x==null)return; setState(()=>busy=true);  try { final uid=db.auth.currentUser!.id, path='$uid/${DateTime.now().millisecondsSinceEpoch}_${x.name}'; await db.storage.from('prescriptions').uploadBinary(path,await x.readAsBytes()); await db.from('prescriptions').insert({'customer_id':uid,'image_path':path,'notes':notes.text.trim()}); if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('تم رفع الروشتة'))); } catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('فشل الرفع: $e')));} finally{if(mounted)setState(()=>busy=false);} }
  @override Widget build(BuildContext context)=>Padding(padding:const EdgeInsets.all(20),child:Column(children:[TextField(controller:notes,decoration:const InputDecoration(labelText:'ملاحظات (اختياري)')),const SizedBox(height:16),FilledButton.icon(onPressed:busy?null:upload,icon:const Icon(Icons.upload_file),label:Text(busy?'جارٍ الرفع...':'اختيار صورة الروشتة ورفعها'))]));
 }
 

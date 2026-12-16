@@ -60,7 +60,6 @@ class _InventoryPageState extends State<InventoryPage> {
 }
 
 class OrdersPage extends StatefulWidget { const OrdersPage({super.key}); @override State<OrdersPage> createState()=>_OrdersPageState(); }
-class OrdersPageState extends State<OrdersPage> {}
 class _OrdersPageState extends State<OrdersPage> {
  Future<List<Map<String,dynamic>>> load() async=>List<Map<String,dynamic>>.from(await db.from('orders').select('id,status,total,created_at,customer_id').order('created_at',ascending:false));
  Future<void> status(String id,String value) async { await db.from('orders').update({'status':value}).eq('id',id); setState((){}); }
