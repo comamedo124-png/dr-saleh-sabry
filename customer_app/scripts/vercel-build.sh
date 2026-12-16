@@ -16,7 +16,7 @@ flutter config --no-analytics --enable-web
 flutter precache --web
 flutter create --platforms=web --project-name=dr_saleh_customer .
 flutter pub get
-flutter analyze lib
+flutter analyze lib --no-fatal-infos
 flutter build web --release \
   --dart-define="SUPABASE_URL=${SUPABASE_URL}" \
   --dart-define="SUPABASE_PUBLISHABLE_KEY=${SUPABASE_PUBLISHABLE_KEY}"

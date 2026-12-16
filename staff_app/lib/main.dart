@@ -14,7 +14,7 @@ Future<void> main() async {
   if (supabaseUrl.isEmpty || supabaseKey.isEmpty) {
     runApp(const ConfigErrorApp()); return;
   }
-  await Supabase.initialize(url: supabaseUrl, anonKey: supabaseKey);
+  await Supabase.initialize(url: supabaseUrl, publishableKey: supabaseKey);
   runApp(const PharmacyApp());
 }
 
@@ -43,7 +43,7 @@ class _LoginPageState extends State<LoginPage> {
 class HomePage extends StatefulWidget { const HomePage({super.key}); @override State<HomePage> createState()=>_HomePageState(); }
 class _HomePageState extends State<HomePage> {
  int tab=0;
- @override Widget build(BuildContext context) { final pages = true ? [const CatalogPage(staff:true),const InventoryPage(),const OrdersPage(),const PrescriptionsPage()] : [const CatalogPage(staff:false),const MyOrdersPage(),const UploadPrescriptionPage()]; final labels=true?['الأدوية','المخزون','الطلبات','الروشتات']:['الأدوية','طلباتي','رفع روشتة']; return Scaffold(appBar:AppBar(title:const Text('DR saleh sabry'),actions:[IconButton(onPressed:()=>db.auth.signOut(),icon:const Icon(Icons.logout))]),body:pages[tab],bottomNavigationBar:NavigationBar(selectedIndex:tab,onDestinationSelected:(v)=>setState(()=>tab=v),destinations:List.generate(labels.length,(i)=>NavigationDestination(icon:Icon([Icons.medication,Icons.receipt_long,Icons.inventory,Icons.fact_check][i]),label:labels[i])))); }
+ @override Widget build(BuildContext context) { const pages = [CatalogPage(staff:true),InventoryPage(),OrdersPage(),PrescriptionsPage()]; const labels=['الأدوية','المخزون','الطلبات','الروشتات']; return Scaffold(appBar:AppBar(title:const Text('DR saleh sabry'),actions:[IconButton(onPressed:()=>db.auth.signOut(),icon:const Icon(Icons.logout))]),body:pages[tab],bottomNavigationBar:NavigationBar(selectedIndex:tab,onDestinationSelected:(v)=>setState(()=>tab=v),destinations:List.generate(labels.length,(i)=>NavigationDestination(icon:Icon([Icons.medication,Icons.receipt_long,Icons.inventory,Icons.fact_check][i]),label:labels[i])))); }
 }
 
 class CatalogPage extends StatefulWidget { final bool staff; const CatalogPage({super.key,required this.staff}); @override State<CatalogPage> createState()=>_CatalogPageState(); }
