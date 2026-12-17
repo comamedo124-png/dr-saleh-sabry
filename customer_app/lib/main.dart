@@ -1,17 +1,21 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
-import 'package:image_picker/image_picker.dart';
+import 'package:http/http.dart' as http;
 import 'package:intl/intl.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 const supabaseUrl = String.fromEnvironment('SUPABASE_URL');
 const supabaseKey = String.fromEnvironment('SUPABASE_PUBLISHABLE_KEY');
+const backendApiUrl = String.fromEnvironment('BACKEND_API_URL');
 final db = Supabase.instance.client;
 final money = NumberFormat.currency(locale: 'ar_EG', symbol: 'ج.م ');
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   if (supabaseUrl.isEmpty || supabaseKey.isEmpty) {
-    runApp(const ConfigErrorApp()); return;
+    runApp(const ConfigErrorApp());
+    return;
   }
   await Supabase.initialize(url: supabaseUrl, publishableKey: supabaseKey);
   runApp(const PharmacyApp());
@@ -19,68 +23,475 @@ Future<void> main() async {
 
 class ConfigErrorApp extends StatelessWidget {
   const ConfigErrorApp({super.key});
-  @override Widget build(BuildContext context) => const MaterialApp(home: Scaffold(body: Center(child: Padding(padding: EdgeInsets.all(24), child: Text('أضف SUPABASE_URL و SUPABASE_PUBLISHABLE_KEY عند البناء.')))));
+
+  @override
+  Widget build(BuildContext context) => const MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: Padding(
+              padding: EdgeInsets.all(24),
+              child: Text(
+                'أضف SUPABASE_URL و SUPABASE_PUBLISHABLE_KEY عند البناء.',
+              ),
+            ),
+          ),
+        ),
+      );
 }
 
 class PharmacyApp extends StatelessWidget {
   const PharmacyApp({super.key});
-  @override Widget build(BuildContext context) => MaterialApp(title: 'DR saleh sabry', debugShowCheckedModeBanner: false, theme: ThemeData(colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xff087e72)), useMaterial3: true, fontFamily: 'Roboto'), home: const AuthGate());
+
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+        title: 'DR saleh sabry',
+        debugShowCheckedModeBanner: false,
+        theme: ThemeData(
+          colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xff087e72)),
+          useMaterial3: true,
+          fontFamily: 'Roboto',
+        ),
+        home: const GuestSessionGate(),
+      );
 }
 
-class AuthGate extends StatelessWidget {
-  const AuthGate({super.key});
-  @override Widget build(BuildContext context) => StreamBuilder<AuthState>(stream: db.auth.onAuthStateChange, builder: (_, __) => db.auth.currentUser == null ? const LoginPage() : const HomePage());
+class GuestSessionGate extends StatefulWidget {
+  const GuestSessionGate({super.key});
+
+  @override
+  State<GuestSessionGate> createState() => _GuestSessionGateState();
 }
 
-class LoginPage extends StatefulWidget { const LoginPage({super.key}); @override State<LoginPage> createState()=>_LoginPageState(); }
-class _LoginPageState extends State<LoginPage> {
- final email=TextEditingController(), password=TextEditingController(); bool busy=false, signup=false;
- Future<void> submit() async { setState(()=>busy=true); try { if(signup){ await db.auth.signUp(email:email.text.trim(),password:password.text); } else { await db.auth.signInWithPassword(email:email.text.trim(),password:password.text); } } on AuthException catch(e){ if(mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.message))); } finally { if(mounted)setState(()=>busy=false); } }
- @override Widget build(BuildContext context)=>Scaffold(body:Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:420),child:Padding(padding:const EdgeInsets.all(24),child:Column(mainAxisSize:MainAxisSize.min,children:[const Icon(Icons.local_pharmacy,size:64,color:Color(0xff087e72)),const SizedBox(height:12),const Text('DR saleh sabry',style:TextStyle(fontSize:25,fontWeight:FontWeight.bold)),TextField(controller:email,decoration:const InputDecoration(labelText:'البريد الإلكتروني')),TextField(controller:password,obscureText:true,decoration:const InputDecoration(labelText:'كلمة المرور')),const SizedBox(height:18),FilledButton(onPressed:busy?null:submit,child:Text(busy?'جارٍ التنفيذ...':signup?'إنشاء حساب':'تسجيل الدخول')),TextButton(onPressed:()=>setState(()=>signup=!signup),child:Text(signup?'لديك حساب؟ تسجيل الدخول':'إنشاء حساب جديد'))])))));
+class _GuestSessionGateState extends State<GuestSessionGate> {
+  late final Future<void> _session;
+
+  @override
+  void initState() {
+    super.initState();
+    _session = _ensureGuestSession();
+  }
+
+  Future<void> _ensureGuestSession() async {
+    if (db.auth.currentSession == null) {
+      await db.auth.signInAnonymously();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<void>(
+        future: _session,
+        builder: (context, snapshot) {
+          if (snapshot.hasError) {
+            return Scaffold(
+              body: Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Text(
+                    'تعذر بدء التطبيق كضيف. تحقق من تفعيل الدخول المجهول في Supabase.\n${snapshot.error}',
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+              ),
+            );
+          }
+          if (snapshot.connectionState != ConnectionState.done) {
+            return const Scaffold(
+              body: Center(child: CircularProgressIndicator()),
+            );
+          }
+          return const HomePage();
+        },
+      );
 }
 
-class HomePage extends StatefulWidget { const HomePage({super.key}); @override State<HomePage> createState()=>_HomePageState(); }
+class HomePage extends StatefulWidget {
+  const HomePage({super.key});
+
+  @override
+  State<HomePage> createState() => _HomePageState();
+}
+
 class _HomePageState extends State<HomePage> {
- int tab=0;
- @override Widget build(BuildContext context) { const pages = [CatalogPage(staff:false),MyOrdersPage(),UploadPrescriptionPage()]; const labels=['الأدوية','طلباتي','رفع روشتة']; return Scaffold(appBar:AppBar(title:const Text('DR saleh sabry'),actions:[IconButton(onPressed:()=>db.auth.signOut(),icon:const Icon(Icons.logout))]),body:pages[tab],bottomNavigationBar:NavigationBar(selectedIndex:tab,onDestinationSelected:(v)=>setState(()=>tab=v),destinations:List.generate(labels.length,(i)=>NavigationDestination(icon:Icon([Icons.medication,Icons.receipt_long,Icons.inventory][i]),label:labels[i])))); }
+  int tab = 0;
+  final Map<String, Map<String, dynamic>> cart = {};
+  final Map<String, int> quantities = {};
+
+  void _changeQuantity(Map<String, dynamic> medicine, int change) {
+    final id = medicine['id'] as String;
+    final next = (quantities[id] ?? 0) + change;
+    setState(() {
+      if (next <= 0) {
+        quantities.remove(id);
+        cart.remove(id);
+      } else {
+        quantities[id] = next;
+        cart[id] = medicine;
+      }
+    });
+  }
+
+  Future<void> _checkout() async {
+    if (cart.isEmpty) return;
+    final orderId = await Navigator.of(context).push<String>(
+      MaterialPageRoute(
+        builder: (_) => CheckoutPage(
+          items: cart.entries
+              .map((entry) => {
+                    'productId': entry.key,
+                    'quantity': quantities[entry.key]!,
+                  })
+              .toList(),
+        ),
+      ),
+    );
+    if (orderId == null || !mounted) return;
+    setState(() {
+      cart.clear();
+      quantities.clear();
+      tab = 0;
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('تم إرسال طلبك إلى الصيدلية • رقم الطلب: $orderId')),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cartCount = quantities.values.fold<int>(0, (sum, count) => sum + count);
+    return Scaffold(
+      appBar: AppBar(title: const Text('DR saleh sabry')),
+      body: IndexedStack(
+        index: tab,
+        children: [
+          CatalogPage(onAdd: (medicine) => _changeQuantity(medicine, 1)),
+          CartPage(
+            items: cart,
+            quantities: quantities,
+            onQuantityChanged: _changeQuantity,
+            onCheckout: _checkout,
+          ),
+        ],
+      ),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: tab,
+        onDestinationSelected: (value) => setState(() => tab = value),
+        destinations: [
+          const NavigationDestination(
+            icon: Icon(Icons.medication),
+            label: 'الأدوية',
+          ),
+          NavigationDestination(
+            icon: Badge(
+              isLabelVisible: cartCount > 0,
+              label: Text('$cartCount'),
+              child: const Icon(Icons.shopping_cart_outlined),
+            ),
+            label: 'السلة',
+          ),
+        ],
+      ),
+    );
+  }
 }
 
-class CatalogPage extends StatefulWidget { final bool staff; const CatalogPage({super.key,required this.staff}); @override State<CatalogPage> createState()=>_CatalogPageState(); }
+class CatalogPage extends StatefulWidget {
+  const CatalogPage({required this.onAdd, super.key});
+
+  final ValueChanged<Map<String, dynamic>> onAdd;
+
+  @override
+  State<CatalogPage> createState() => _CatalogPageState();
+}
+
 class _CatalogPageState extends State<CatalogPage> {
- Future<List<Map<String,dynamic>>> load() async { final rows=await db.from('medicines').select('id,name,generic_name,description,image_url,requires_prescription,is_active,inventory_batches(quantity,selling_price,expiry_date)').eq('is_active',true).order('name'); return List<Map<String,dynamic>>.from(rows); }
- Future<void> addMedicine() async { final name=TextEditingController(), generic=TextEditingController(); final ok=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(title:const Text('إضافة دواء'),content:Column(mainAxisSize:MainAxisSize.min,children:[TextField(controller:name,decoration:const InputDecoration(labelText:'اسم الدواء')),TextField(controller:generic,decoration:const InputDecoration(labelText:'الاسم العلمي'))]),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('إلغاء')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('حفظ'))])); if(ok==true && name.text.trim().isNotEmpty){ await db.from('medicines').insert({'name':name.text.trim(),'generic_name':generic.text.trim()}); setState((){}); } }
- @override Widget build(BuildContext context)=>Scaffold(floatingActionButton:widget.staff?FloatingActionButton(onPressed:addMedicine,child:const Icon(Icons.add)):null,body:FutureBuilder(future:load(),builder:(c,s){if(s.hasError)return Center(child:Text('تعذر تحميل الأدوية: ${s.error}'));if(!s.hasData)return const Center(child:CircularProgressIndicator());final rows=s.data!;if(rows.isEmpty)return const Center(child:Text('لا توجد أدوية مسجلة حتى الآن'));return RefreshIndicator(onRefresh:()async=>setState((){}),child:ListView.builder(itemCount:rows.length,itemBuilder:(c,i){final m=rows[i];final batches=List<Map<String,dynamic>>.from(m['inventory_batches']??[]);final qty=batches.fold<int>(0,(a,b)=>a+(b['quantity'] as int? ??0));final prices=batches.where((b)=>b['quantity']>0).map((b)=>(b['selling_price'] as num?)?.toDouble()).whereType<double>().toList();return ListTile(leading:const CircleAvatar(child:Icon(Icons.medication)),title:Text(m['name']??''),subtitle:Text('${m['generic_name']??''}\n${widget.staff?'الرصيد: $qty':'متاح بالمخزون: $qty'}'),isThreeLine:true,trailing:Text(prices.isEmpty?'غير متاح':money.format(prices.reduce((a,b)=>a<b?a:b))));}));}));
+  Future<List<Map<String, dynamic>>> load() async {
+    final rows = await db
+        .from('medicines')
+        .select(
+          'id,name,generic_name,description,image_url,requires_prescription,is_active,inventory_batches(quantity,selling_price,expiry_date)',
+        )
+        .eq('is_active', true)
+        .order('name');
+    return List<Map<String, dynamic>>.from(rows);
+  }
+
+  int _quantity(Map<String, dynamic> batch) =>
+      (batch['quantity'] as num?)?.toInt() ?? 0;
+
+  double _price(Map<String, dynamic> batch) =>
+      (batch['selling_price'] as num?)?.toDouble() ?? 0;
+
+  bool _isAvailable(Map<String, dynamic> batch) {
+    final expiry = DateTime.tryParse(batch['expiry_date']?.toString() ?? '');
+    return _quantity(batch) > 0 &&
+        expiry != null &&
+        expiry.isAfter(DateTime.now());
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder(
+        future: load(),
+        builder: (context, snapshot) {
+          if (snapshot.hasError) {
+            return Center(child: Text('تعذر تحميل الأدوية: ${snapshot.error}'));
+          }
+          if (!snapshot.hasData) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          final rows = snapshot.data!;
+          if (rows.isEmpty) return const Center(child: Text('لا توجد أدوية متاحة حالياً'));
+          return RefreshIndicator(
+            onRefresh: () async => setState(() {}),
+            child: ListView.builder(
+              itemCount: rows.length,
+              itemBuilder: (context, index) {
+                final medicine = rows[index];
+                final batches =
+                    List<Map<String, dynamic>>.from(medicine['inventory_batches'] ?? []);
+                final available = batches.where(_isAvailable);
+                final stock =
+                    available.fold<int>(0, (sum, batch) => sum + _quantity(batch));
+                final prices = available.map(_price).where((price) => price > 0).toList();
+                final needsPrescription = medicine['requires_prescription'] == true;
+                final price = prices.isEmpty
+                    ? null
+                    : prices.reduce((a, b) => a < b ? a : b);
+                return ListTile(
+                  leading: const CircleAvatar(child: Icon(Icons.medication)),
+                  title: Text(medicine['name'] ?? ''),
+                  subtitle: Text(
+                    '${medicine['generic_name'] ?? ''}\n'
+                    '${stock > 0 ? 'متاح بالمخزون: $stock' : 'غير متاح'}',
+                  ),
+                  isThreeLine: true,
+                  trailing: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(needsPrescription
+                          ? 'يتطلب روشتة'
+                          : price == null
+                              ? 'غير متاح'
+                              : money.format(price)),
+                      IconButton(
+                        tooltip: 'أضف إلى السلة',
+                        onPressed: stock > 0 && price != null && !needsPrescription
+                            ? () => widget.onAdd(medicine)
+                            : null,
+                        icon: const Icon(Icons.add_shopping_cart),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+          );
+        },
+      );
 }
 
-class InventoryPage extends StatefulWidget { const InventoryPage({super.key}); @override State<InventoryPage> createState()=>_InventoryPageState(); }
-class _InventoryPageState extends State<InventoryPage> {
- Future<List<Map<String,dynamic>>> load() async=>List<Map<String,dynamic>>.from(await db.from('inventory_batches').select('id,batch_number,quantity,purchase_price,selling_price,expiry_date,medicines(name)').order('expiry_date'));
- @override Widget build(BuildContext context)=>FutureBuilder(future:load(),builder:(c,s){if(s.hasError)return Center(child:Text('خطأ: ${s.error}'));if(!s.hasData)return const Center(child:CircularProgressIndicator());return ListView(children:s.data!.map((b)=>ListTile(title:Text(b['medicines']?['name']??'دواء'),subtitle:Text('دفعة ${b['batch_number']} • صلاحية ${b['expiry_date']}'),trailing:Text('كمية ${b['quantity']}'))).toList());});
+class CartPage extends StatelessWidget {
+  const CartPage({
+    required this.items,
+    required this.quantities,
+    required this.onQuantityChanged,
+    required this.onCheckout,
+    super.key,
+  });
+
+  final Map<String, Map<String, dynamic>> items;
+  final Map<String, int> quantities;
+  final void Function(Map<String, dynamic>, int) onQuantityChanged;
+  final VoidCallback onCheckout;
+
+  @override
+  Widget build(BuildContext context) {
+    if (items.isEmpty) {
+      return const Center(child: Text('سلتك فارغة. اختر الأدوية التي تريد طلبها.'));
+    }
+    return Column(
+      children: [
+        Expanded(
+          child: ListView(
+            children: items.entries.map((entry) {
+              final medicine = entry.value;
+              final batches = List<Map<String, dynamic>>.from(
+                medicine['inventory_batches'] ?? [],
+              );
+              final prices = batches
+                  .where((batch) {
+                    final expiry =
+                        DateTime.tryParse(batch['expiry_date']?.toString() ?? '');
+                    return (batch['quantity'] as num? ?? 0) > 0 &&
+                        expiry != null &&
+                        expiry.isAfter(DateTime.now());
+                  })
+                  .map((batch) => (batch['selling_price'] as num?)?.toDouble() ?? 0)
+                  .where((price) => price > 0)
+                  .toList();
+              final price =
+                  prices.isEmpty ? 0.0 : prices.reduce((a, b) => a < b ? a : b);
+              return ListTile(
+                title: Text(medicine['name'] ?? ''),
+                subtitle: Text(money.format(price)),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      onPressed: () => onQuantityChanged(medicine, -1),
+                      icon: const Icon(Icons.remove_circle_outline),
+                    ),
+                    Text('${quantities[entry.key] ?? 0}'),
+                    IconButton(
+                      onPressed: () => onQuantityChanged(medicine, 1),
+                      icon: const Icon(Icons.add_circle_outline),
+                    ),
+                  ],
+                ),
+              );
+            }).toList(),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.all(16),
+          child: SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              onPressed: onCheckout,
+              icon: const Icon(Icons.check_circle_outline),
+              label: const Text('تأكيد الطلب'),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
 }
 
-class OrdersPage extends StatefulWidget { const OrdersPage({super.key}); @override State<OrdersPage> createState()=>_OrdersPageState(); }
-class _OrdersPageState extends State<OrdersPage> {
- Future<List<Map<String,dynamic>>> load() async=>List<Map<String,dynamic>>.from(await db.from('orders').select('id,status,total,created_at,customer_id').order('created_at',ascending:false));
- Future<void> status(String id,String value) async { await db.from('orders').update({'status':value}).eq('id',id); setState((){}); }
- @override Widget build(BuildContext context)=>FutureBuilder(future:load(),builder:(c,s){if(s.hasError)return Center(child:Text('خطأ: ${s.error}'));if(!s.hasData)return const Center(child:CircularProgressIndicator());return ListView(children:s.data!.map((o)=>ListTile(title:Text('طلب ${o['id'].toString().substring(0,8)}'),subtitle:Text('${o['status']} • ${money.format(o['total'])}'),trailing:PopupMenuButton<String>(onSelected:(v)=>status(o['id'],v),itemBuilder:(_)=>['confirmed','processing','ready','shipped','completed','cancelled'].map((v)=>PopupMenuItem(value:v,child:Text(v))).toList()))).toList());});
+class CheckoutPage extends StatefulWidget {
+  const CheckoutPage({required this.items, super.key});
+
+  final List<Map<String, dynamic>> items;
+
+  @override
+  State<CheckoutPage> createState() => _CheckoutPageState();
 }
 
-class MyOrdersPage extends StatefulWidget { const MyOrdersPage({super.key}); @override State<MyOrdersPage> createState()=>_MyOrdersPageState(); }
-class _MyOrdersPageState extends State<MyOrdersPage> {
- Future<List<Map<String,dynamic>>> load() async=>List<Map<String,dynamic>>.from(await db.from('orders').select('id,status,total,created_at').eq('customer_id',db.auth.currentUser!.id).order('created_at',ascending:false));
- @override Widget build(BuildContext context)=>FutureBuilder(future:load(),builder:(c,s){if(s.hasError)return Center(child:Text('خطأ: ${s.error}'));if(!s.hasData)return const Center(child:CircularProgressIndicator());return ListView(children:s.data!.map((o)=>ListTile(title:Text('طلب ${o['id'].toString().substring(0,8)}'),subtitle:Text(o['status']),trailing:Text(money.format(o['total'])))).toList());});
-}
+class _CheckoutPageState extends State<CheckoutPage> {
+  final _formKey = GlobalKey<FormState>();
+  final _name = TextEditingController();
+  final _phone = TextEditingController();
+  final _address = TextEditingController();
+  bool _busy = false;
 
-class UploadPrescriptionPage extends StatefulWidget { const UploadPrescriptionPage({super.key}); @override State<UploadPrescriptionPage> createState()=>_UploadPrescriptionPageState(); }
-class _UploadPrescriptionPageState extends State<UploadPrescriptionPage> {
- final notes=TextEditingController(); bool busy=false;
- Future<void> upload() async { final x=await ImagePicker().pickImage(source:ImageSource.gallery,imageQuality:85); if(x==null)return; setState(()=>busy=true);  try { final uid=db.auth.currentUser!.id, path='$uid/${DateTime.now().millisecondsSinceEpoch}_${x.name}'; await db.storage.from('prescriptions').uploadBinary(path,await x.readAsBytes()); await db.from('prescriptions').insert({'customer_id':uid,'image_path':path,'notes':notes.text.trim()}); if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('تم رفع الروشتة'))); } catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('فشل الرفع: $e')));} finally{if(mounted)setState(()=>busy=false);} }
- @override Widget build(BuildContext context)=>Padding(padding:const EdgeInsets.all(20),child:Column(children:[TextField(controller:notes,decoration:const InputDecoration(labelText:'ملاحظات (اختياري)')),const SizedBox(height:16),FilledButton.icon(onPressed:busy?null:upload,icon:const Icon(Icons.upload_file),label:Text(busy?'جارٍ الرفع...':'اختيار صورة الروشتة ورفعها'))]));
-}
+  @override
+  void dispose() {
+    _name.dispose();
+    _phone.dispose();
+    _address.dispose();
+    super.dispose();
+  }
 
-class PrescriptionsPage extends StatefulWidget { const PrescriptionsPage({super.key}); @override State<PrescriptionsPage> createState()=>_PrescriptionsPageState(); }
-class _PrescriptionsPageState extends State<PrescriptionsPage> {
- Future<List<Map<String,dynamic>>> load() async=>List<Map<String,dynamic>>.from(await db.from('prescriptions').select('id,image_path,notes,status,created_at,customer_id').order('created_at',ascending:false));
- Future<void> review(Map<String,dynamic> p,String decision) async { await db.from('prescriptions').update({'status':decision,'reviewed_by':db.auth.currentUser!.id,'reviewed_at':DateTime.now().toUtc().toIso8601String()}).eq('id',p['id']); await db.from('prescription_reviews').insert({'prescription_id':p['id'],'reviewer_id':db.auth.currentUser!.id,'decision':decision}); setState((){}); }
- @override Widget build(BuildContext context)=>FutureBuilder(future:load(),builder:(c,s){if(s.hasError)return Center(child:Text('خطأ: ${s.error}'));if(!s.hasData)return const Center(child:CircularProgressIndicator());return ListView(children:s.data!.map((p)=>ListTile(title:Text('روشتة ${p['id'].toString().substring(0,8)}'),subtitle:Text('${p['status']} • ${p['notes']??''}'),trailing:Wrap(children:[IconButton(onPressed:()=>review(p,'approved'),icon:const Icon(Icons.check,color:Colors.green)),IconButton(onPressed:()=>review(p,'rejected'),icon:const Icon(Icons.close,color:Colors.red))]))).toList());});
+  Future<void> _submit() async {
+    if (!_formKey.currentState!.validate()) return;
+    if (backendApiUrl.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('خدمة الطلبات غير مهيأة حالياً.')),
+      );
+      return;
+    }
+
+    setState(() => _busy = true);
+    try {
+      final user = db.auth.currentUser;
+      final session = db.auth.currentSession;
+      if (user == null || session == null) {
+        throw StateError('انتهت جلسة الضيف. أغلق التطبيق وافتحه مجدداً.');
+      }
+      final baseUrl = backendApiUrl.replaceFirst(RegExp(r'/+$'), '');
+      final response = await http.post(
+        Uri.parse('$baseUrl/api/v1/orders'),
+        headers: {
+          'Authorization': 'Bearer ${session.accessToken}',
+          'Content-Type': 'application/json',
+        },
+        body: jsonEncode({
+          'items': widget.items,
+          'customerNote': 'اسم العميل: ${_name.text.trim()}\n'
+              'رقم الهاتف: ${_phone.text.trim()}\n'
+              'عنوان التوصيل: ${_address.text.trim()}',
+        }),
+      );
+      final body = response.body.isEmpty
+          ? <String, dynamic>{}
+          : jsonDecode(response.body) as Map<String, dynamic>;
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        final message = body['message'];
+        throw Exception(message is List ? message.join('\n') : message ?? 'تعذر إرسال الطلب');
+      }
+      if (!mounted) return;
+      final orderId = body['id']?.toString() ?? 'تم بنجاح';
+      Navigator.of(context).pop(orderId);
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('تعذر إرسال الطلب: $error')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: const Text('بيانات التوصيل')),
+        body: Form(
+          key: _formKey,
+          child: ListView(
+            padding: const EdgeInsets.all(20),
+            children: [
+              const Text(
+                'أدخل بياناتك لإرسال طلبك إلى الصيدلية',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 16),
+              TextFormField(
+                controller: _name,
+                decoration: const InputDecoration(labelText: 'اسم العميل'),
+                textInputAction: TextInputAction.next,
+                validator: (value) => value == null || value.trim().isEmpty
+                    ? 'أدخل اسم العميل'
+                    : null,
+              ),
+              TextFormField(
+                controller: _phone,
+                decoration: const InputDecoration(labelText: 'رقم الهاتف'),
+                keyboardType: TextInputType.phone,
+                textInputAction: TextInputAction.next,
+                validator: (value) {
+                  final phone = value?.trim() ?? '';
+                  if (phone.replaceAll(RegExp(r'[^0-9٠-٩۰-۹]'), '').length < 8) {
+                    return 'أدخل رقم هاتف صحيحاً';
+                  }
+                  return null;
+                },
+              ),
+              TextFormField(
+                controller: _address,
+                decoration: const InputDecoration(labelText: 'عنوان التوصيل'),
+                minLines: 2,
+                maxLines: 3,
+                validator: (value) => value == null || value.trim().isEmpty
+                    ? 'أدخل عنوان التوصيل'
+                    : null,
+              ),
+              const SizedBox(height: 24),
+              FilledButton(
+                onPressed: _busy ? null : _submit,
+                child: Text(_busy ? 'جارٍ إرسال الطلب...' : 'إرسال الطلب'),
+              ),
+            ],
+          ),
+        ),
+      );
 }
