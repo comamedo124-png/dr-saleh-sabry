@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [[ -z "${SUPABASE_URL:-}" || -z "${SUPABASE_PUBLISHABLE_KEY:-}" ]]; then
-  echo "SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY must be configured in Vercel." >&2
+if [[ -z "${SUPABASE_URL:-}" || -z "${SUPABASE_PUBLISHABLE_KEY:-}" || -z "${BACKEND_API_URL:-}" ]]; then
+  echo "SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, and BACKEND_API_URL must be configured in Vercel." >&2
   exit 1
 fi
 
@@ -19,4 +19,5 @@ flutter pub get
 flutter analyze lib --no-fatal-infos
 flutter build web --release \
   --dart-define="SUPABASE_URL=${SUPABASE_URL}" \
-  --dart-define="SUPABASE_PUBLISHABLE_KEY=${SUPABASE_PUBLISHABLE_KEY}"
+  --dart-define="SUPABASE_PUBLISHABLE_KEY=${SUPABASE_PUBLISHABLE_KEY}" \
+  --dart-define="BACKEND_API_URL=${BACKEND_API_URL}"
