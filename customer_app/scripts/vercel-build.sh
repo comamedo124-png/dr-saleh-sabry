@@ -19,4 +19,5 @@ flutter pub get
 flutter analyze lib --no-fatal-infos
 flutter build web --release \
   --dart-define="SUPABASE_URL=${SUPABASE_URL}" \
-  --dart-define="SUPABASE_PUBLISHABLE_KEY=${SUPABASE_PUBLISHABLE_KEY}"
+  --dart-define="SUPABASE_PUBLISHABLE_KEY=${SUPABASE_PUBLISHABLE_KEY}" \
+  --dart-define="BACKEND_API_URL=${BACKEND_API_URL:-}"

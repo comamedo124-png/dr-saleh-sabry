@@ -36,6 +36,37 @@ enum PrescriptionStatus {
   @@map("prescription_status")
 }
 
+enum CatalogProductType {
+  MEDICINE
+  SUPPLEMENT
+  DEVICE
+  COSMETIC
+  PERSONAL_CARE
+  OTHER
+
+  @@map("catalog_product_type")
+}
+
+enum CatalogSource {
+  EDA
+  SUPPLIER
+  MANUAL
+
+  @@map("catalog_source")
+}
+
+enum StockMovementType {
+  OPENING_BALANCE
+  RECEIPT
+  ORDER_OUT
+  ORDER_RETURN
+  ADJUSTMENT
+  STOCK_COUNT
+  WASTE
+
+  @@map("stock_movement_type")
+}
+
 model User {
   id          String    @id @db.Uuid
   fullName    String?   @map("full_name")
@@ -47,6 +78,7 @@ model User {
   prescriptions Prescription[] @relation("PrescriptionCustomer")
   reviewedPrescriptions Prescription[] @relation("PrescriptionReviewer")
   reviews     PrescriptionReview[]
+  stockMovements StockMovement[]
 
   @@map("profiles")
 }
@@ -63,6 +95,8 @@ model Category {
 
 model Product {
   id                   String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  catalogProductId     String?   @unique @map("catalog_product_id") @db.Uuid
+  catalogProduct       CatalogProduct? @relation(fields: [catalogProductId], references: [id], onDelete: SetNull)
   categoryId           String?   @map("category_id") @db.Uuid
   category             Category? @relation(fields: [categoryId], references: [id])
   nameAr               String    @map("name")
@@ -81,6 +115,46 @@ model Product {
   @@map("medicines")
 }
 
+model CatalogProduct {
+  id                    String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  nameAr                String               @map("name")
+  genericName           String?              @map("generic_name")
+  brandName             String?              @map("brand_name")
+  strength              String?
+  dosageForm            String?              @map("dosage_form")
+  manufacturer          String?
+  categoryLabel         String?              @map("category_label")
+  productType           CatalogProductType  @default(OTHER) @map("product_type")
+  registrationNumber    String?              @map("registration_number")
+  officialRetailPrice   Decimal?             @map("official_retail_price") @db.Decimal(12, 2)
+  priceVerifiedAt       DateTime?            @map("price_verified_at") @db.Timestamptz(6)
+  source                CatalogSource        @default(MANUAL)
+  sourceReference       String?              @map("source_reference")
+  requiresPrescription Boolean              @default(false) @map("requires_prescription")
+  isActive              Boolean              @default(true) @map("is_active")
+  createdAt             DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime             @default(now()) @map("updated_at") @db.Timestamptz(6)
+  barcodes              ProductBarcode[]
+  medicine              Product?
+
+  @@unique([source, sourceReference])
+  @@index([nameAr])
+  @@index([registrationNumber])
+  @@map("catalog_products")
+}
+
+model ProductBarcode {
+  barcode          String        @id
+  catalogProductId String        @map("catalog_product_id") @db.Uuid
+  catalogProduct   CatalogProduct @relation(fields: [catalogProductId], references: [id], onDelete: Cascade)
+  packagingLabel   String?       @map("packaging_label")
+  unitsPerPack     Int           @default(1) @map("units_per_pack")
+  createdAt        DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([catalogProductId])
+  @@map("product_barcodes")
+}
+
 model ProductBatch {
   id                 String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   productId          String   @map("medicine_id") @db.Uuid
@@ -93,9 +167,28 @@ model ProductBatch {
   createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   receivedAt         DateTime @default(now()) @map("received_at") @db.Timestamptz(6)
   orderItems         OrderItem[]
+  movements          StockMovement[]
 
   @@index([expiryDate])
   @@map("inventory_batches")
+}
+
+model StockMovement {
+  id             String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  batchId        String            @map("batch_id") @db.Uuid
+  batch          ProductBatch      @relation(fields: [batchId], references: [id], onDelete: Restrict)
+  movementType   StockMovementType @map("movement_type")
+  quantityChange Int               @map("quantity_change")
+  referenceType  String?           @map("reference_type")
+  referenceId    String?           @map("reference_id")
+  performedById  String?           @map("performed_by") @db.Uuid
+  performedBy    User?             @relation(fields: [performedById], references: [id], onDelete: SetNull)
+  note           String?
+  createdAt      DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([batchId, createdAt])
+  @@index([referenceType, referenceId])
+  @@map("stock_movements")
 }
 
 model Prescription {
@@ -132,8 +225,11 @@ model PrescriptionReview {
 
 model Order {
   id          String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  customerId  String      @map("customer_id") @db.Uuid
-  customer    User        @relation(fields: [customerId], references: [id])
+  customerId  String?     @map("customer_id") @db.Uuid
+  customer    User?       @relation(fields: [customerId], references: [id])
+  contactName String?     @map("contact_name")
+  contactPhone String?    @map("contact_phone")
+  deliveryAddress String? @map("delivery_address")
   prescriptionId String?  @map("prescription_id") @db.Uuid
   prescription Prescription? @relation(fields: [prescriptionId], references: [id], onDelete: SetNull)
   status      OrderStatus @default(PENDING)

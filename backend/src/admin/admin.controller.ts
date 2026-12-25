@@ -13,4 +13,5 @@ import { AdminService } from './admin.service';
 export class AdminController {
   constructor(private readonly service: AdminService) {}
   @Get('dashboard') dashboard() { return this.service.dashboard(); }
+  @Get('customers') customers() { return this.service.customers(); }
 }

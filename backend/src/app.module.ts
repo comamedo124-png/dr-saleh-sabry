@@ -9,6 +9,7 @@ import { InventoryModule } from './inventory/inventory.module';
 import { PrescriptionsModule } from './prescriptions/prescriptions.module';
 import { OrdersModule } from './orders/orders.module';
 import { AdminModule } from './admin/admin.module';
+import { CatalogModule } from './catalog/catalog.module';
 
 @Module({
   imports: [
@@ -21,6 +22,7 @@ import { AdminModule } from './admin/admin.module';
     PrescriptionsModule,
     OrdersModule,
     AdminModule,
+    CatalogModule,
   ],
   controllers: [HealthController],
 })

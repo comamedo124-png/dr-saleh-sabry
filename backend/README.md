@@ -1,92 +1,43 @@
 # Backend API — DR saleh sabry
 
-المرحلة التأسيسية للـ Backend باستخدام NestJS + Prisma + PostgreSQL.
+NestJS API backed by the existing Supabase PostgreSQL database and Supabase Auth.
 
-## ما تم تجهيزه
-- NestJS API مع `/api/v1`.
-- اتصال PostgreSQL من خلال Prisma.
-- تسجيل عميل جديد وتسجيل الدخول باستخدام bcrypt وJWT.
-- واجهات قراءة المنتجات والبحث والتقسيم إلى صفحات.
-- إنشاء منتج وقسم.
-- Swagger API documentation.
-- مخطط قاعدة بيانات يشمل المستخدمين والأقسام والمنتجات ودفعات المخزون والروشتات والطلبات والمدفوعات.
+## Local development
 
-## التشغيل محليًا
-1. ثبّت Node.js 20+ وDocker.
-2. انسخ `.env.example` إلى `.env`، وغيّر كلمات المرور والمفاتيح السرية.
-3. شغّل قاعدة البيانات:
-   `docker compose up -d`
-4. ثبّت الحزم:
-   `npm install`
-5. أنشئ Prisma Client:
-   `npx prisma generate`
-6. أنشئ الجداول:
-   `npx prisma migrate dev --name init`
-7. شغّل الخادم:
-   `npm run start:dev`
+1. Copy `.env.example` to `.env`.
+2. Set `DATABASE_URL` to the Supabase PostgreSQL pooler connection string and set the Supabase URL and publishable/anon key.
+3. Install dependencies and generate Prisma Client:
 
-العناوين:
-- Health: `GET http://localhost:3000/api/v1/health`
-- Swagger: `http://localhost:3000/api/docs`
-- Register: `POST /api/v1/auth/register`
-- Login: `POST /api/v1/auth/login`
-- Products: `GET /api/v1/products`
-- Categories: `GET /api/v1/categories`
+   ```sh
+   npm install
+   npx prisma validate
+   npx prisma generate
+   npm run start:dev
+   ```
 
-## أمثلة طلبات
-Register:
-```json
-{
-  "fullName": "عميل تجريبي",
-  "phone": "01000000000",
-  "email": "customer@example.com",
-  "password": "ChangeMe123"
-}
-```
+4. Check `GET http://localhost:3000/api/v1/health` and open `http://localhost:3000/api/docs`.
 
-Login:
-```json
-{
-  "phone": "01000000000",
-  "password": "ChangeMe123"
-}
-```
+The health endpoint verifies database connectivity. Production CORS requires an explicit comma-separated `ALLOWED_ORIGINS` list. Requests without an `Origin` header (for example, native mobile clients) are allowed; browser origins must match the list.
 
-Create product:
-```json
-{
-  "nameAr": "اسم منتج تجريبي",
-  "nameEn": "Sample Product",
-  "requiresPrescription": false
-}
-```
+## Deploy to Vercel
 
-## تنبيه أمني مهم قبل الإنتاج
-هذه نسخة تأسيسية وليست جاهزة للنشر التجاري بعد. مسارات إنشاء الأقسام والمنتجات تحتاج حاليًا إلى حراسة صلاحيات Admin/Pharmacist قبل إتاحتها على الإنترنت. كما يجب إضافة Refresh Tokens، rate limiting، سجل تدقيق، إدارة رفع ملفات خاصة، واختبارات، والتحقق القانوني/الصيدلي من تدفقات صرف الأدوية. لا تستخدم بيانات مرضى حقيقية في بيئة التطوير.
+Import the GitHub repository as a separate Vercel project and set **Root Directory** to `backend`. The API is exposed through the Vercel Node function in `api/[[...path]].ts`.
 
+Set these project environment variables in Vercel (never commit their values):
 
-## Added in phase 3
-- Role guards: `ADMIN`, `PHARMACIST`, `INVENTORY_MANAGER`, `CUSTOMER`.
-- Inventory batch APIs, stock adjustments, and expiry alerts.
-- Server-side product pricing and order totals.
-- FEFO batch allocation and transactional stock decrement.
-- Prescription submission and pharmacist review queue.
-- Admin dashboard metrics and recent orders.
+- `DATABASE_URL`: Supabase PostgreSQL connection string, preferably the transaction pooler URL for serverless use.
+- `SUPABASE_URL`: the Supabase project URL.
+- `SUPABASE_ANON_KEY`: the project's publishable key or legacy anon key. Never use `service_role`.
+- `ALLOWED_ORIGINS`: comma-separated production origins that may call the API, including the admin site's exact Vercel domain.
 
-See `docs/phase-3.md` for endpoint details and production hardening notes.
+After deployment, verify `https://<api-domain>/api/v1/health` reports `status: "ok"` and `database: "connected"`. The endpoint returns an error when the database is unavailable; it does not report a false healthy state.
 
+Do not run `prisma migrate dev` against production. The Prisma models are aligned to the existing Supabase schema; see `docs/supabase-schema-alignment.md`.
 
-## Supabase integration (current)
+## Authentication and roles
 
-The backend Prisma models map to the existing Supabase `public` tables. Do not run `prisma migrate dev` against production. See `docs/supabase-schema-alignment.md` for the exact mappings, applied additive database changes, Auth behavior, and remaining production checklist.
+`POST /api/v1/auth/login` authenticates against Supabase Auth and returns a Supabase bearer token. Protected endpoints validate that token and read the user's role from `profiles.role`. Public registration always receives the `customer` role.
 
-Authentication uses the same Supabase Auth bearer token as Flutter. Configure `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `DATABASE_URL` from the existing `dr-saleh-sabry` Supabase project. The backend resolves roles from `profiles.role`; self-signup always creates a `customer`.
+Available routes include products, categories, inventory batches, customer orders, prescription submission/review, admin metrics, and health. Swagger documents the API at `/api/docs`.
 
-Before deployment, run:
-
-```bash
-npm install
-npx prisma validate
-npx prisma generate
-npm run build
-```
+Guest checkout is `POST /api/v1/orders/guest`. It calculates prices and stock on the server and rejects prescription-only medicines for guests. Apply `docs/guest-checkout.sql` to the existing Supabase database before enabling this route in production.

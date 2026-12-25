@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { OrderStatus, PrescriptionStatus } from '@prisma/client';
+import { OrderStatus, PrescriptionStatus, Prisma, StockMovementType } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreatePrescriptionDto } from './dto/create-prescription.dto';
 import { ReviewPrescriptionDto } from './dto/review-prescription.dto';
@@ -45,13 +45,17 @@ export class PrescriptionsService {
           await tx.order.update({ where: { id: order.id }, data: { status: OrderStatus.CANCELLED } });
           continue;
         }
-        let enough = true;
+        const requestedByProduct = new Map<string, number>();
         for (const item of order.items) {
+          requestedByProduct.set(item.productId, (requestedByProduct.get(item.productId) ?? 0) + item.quantity);
+        }
+        let enough = true;
+        for (const [productId, quantity] of requestedByProduct) {
           const batches = await tx.productBatch.findMany({
-            where: { productId: item.productId, quantityAvailable: { gt: 0 }, expiryDate: { gt: new Date() } },
+            where: { productId, quantityAvailable: { gt: 0 }, expiryDate: { gt: new Date() } },
             orderBy: { expiryDate: 'asc' },
           });
-          if (batches.reduce((sum, b) => sum + b.quantityAvailable, 0) < item.quantity) { enough = false; break; }
+          if (batches.reduce((sum, b) => sum + b.quantityAvailable, 0) < quantity) { enough = false; break; }
         }
         if (!enough) {
           await tx.order.update({ where: { id: order.id }, data: { status: OrderStatus.CANCELLED } });
@@ -66,13 +70,26 @@ export class PrescriptionsService {
           for (const batch of batches) {
             if (remaining <= 0) break;
             const take = Math.min(remaining, batch.quantityAvailable);
-            await tx.productBatch.update({ where: { id: batch.id }, data: { quantityAvailable: { decrement: take } } });
+            const changed = await tx.productBatch.updateMany({
+              where: { id: batch.id, quantityAvailable: { gte: take } },
+              data: { quantityAvailable: { decrement: take } },
+            });
+            if (changed.count !== 1) throw new BadRequestException('تغير المخزون أثناء اعتماد الروشتة؛ أعد المحاولة');
+            await tx.stockMovement.create({ data: {
+              batchId: batch.id,
+              movementType: StockMovementType.ORDER_OUT,
+              quantityChange: -take,
+              referenceType: 'ORDER',
+              referenceId: order.id,
+              performedById: reviewerId,
+              note: 'صرف مخزون بعد اعتماد الروشتة',
+            } });
             remaining -= take;
           }
         }
         await tx.order.update({ where: { id: order.id }, data: { status: OrderStatus.CONFIRMED } });
       }
       return updated;
-    });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
   }
 }

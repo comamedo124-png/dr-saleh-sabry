@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { OrderStatus, PrescriptionStatus, Prisma } from '@prisma/client';
+import { OrderStatus, PrescriptionStatus, Prisma, UserRole } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 @Injectable()
 export class AdminService {
@@ -22,5 +22,20 @@ export class AdminService {
       ordersToday, pendingOrders, awaitingPrescriptions, productsCount, lowStockBatches, expiringBatches,
       salesToday: sales._sum.total ?? new Prisma.Decimal(0),
     }, recentOrders };
+  }
+
+  customers() {
+    return this.prisma.user.findMany({
+      where: { role: UserRole.CUSTOMER },
+      select: {
+        id: true,
+        fullName: true,
+        phone: true,
+        createdAt: true,
+        _count: { select: { orders: true } },
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 200,
+    });
   }
 }

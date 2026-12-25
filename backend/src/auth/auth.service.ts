@@ -36,6 +36,30 @@ export class AuthService {
     });
     if (error || !data.session || !data.user) throw new UnauthorizedException('بيانات تسجيل الدخول غير صحيحة');
     const profile = await this.prisma.user.findUnique({ where: { id: data.user.id } });
-    return { accessToken: data.session.access_token, refreshToken: data.session.refresh_token, tokenType: 'Bearer', user: profile };
+    return {
+      accessToken: data.session.access_token,
+      refreshToken: data.session.refresh_token,
+      expiresIn: data.session.expires_in,
+      tokenType: 'Bearer',
+      user: profile,
+    };
+  }
+
+  async refresh(dto: { refreshToken: string }) {
+    const { data, error } = await this.supabase.auth.refreshSession({
+      refresh_token: dto.refreshToken,
+    });
+    if (error || !data.session || !data.user) {
+      throw new UnauthorizedException('جلسة الدخول منتهية؛ سجّل الدخول مجددًا');
+    }
+    const profile = await this.prisma.user.findUnique({ where: { id: data.user.id } });
+    if (!profile) throw new UnauthorizedException('ملف المستخدم غير موجود');
+    return {
+      accessToken: data.session.access_token,
+      refreshToken: data.session.refresh_token,
+      expiresIn: data.session.expires_in,
+      tokenType: 'Bearer',
+      user: profile,
+    };
   }
 }

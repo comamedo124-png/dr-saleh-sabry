@@ -10,6 +10,9 @@ The backend Prisma schema now maps the existing `public` tables rather than crea
 | Category | medicine_categories |
 | Product | medicines |
 | ProductBatch | inventory_batches |
+| CatalogProduct | catalog_products |
+| ProductBarcode | product_barcodes |
+| StockMovement | stock_movements |
 | Order | orders |
 | OrderItem | order_items |
 | Prescription | prescriptions |
@@ -20,6 +23,14 @@ The database migration `unify_supabase_auth_and_order_prescriptions` was applied
 - a private `SECURITY DEFINER` trigger function that creates a `profiles` row after Supabase Auth creates a user. The role is always the database default (`customer`); user-editable metadata is never used to grant roles. Two privilege hardening changes were also applied: authenticated users cannot insert their own profile rows or update `profiles.role`; they may update only `full_name` and `phone`. This closes a role-escalation path in the original self-update policy.
 
 No existing rows or tables were deleted. Verification confirmed the new column and Auth trigger exist. Current data counts are zero for profiles, medicines, batches, orders, and prescriptions.
+
+Guest checkout additionally requires the additive SQL in `docs/guest-checkout.sql`. It makes `orders.customer_id` nullable and stores a guest's contact name, phone, and delivery address. Apply and verify that SQL in the Supabase SQL Editor before deploying the guest-order endpoint; do not run it through `prisma migrate dev`.
+
+The pharmacy catalog and store stock are separate logical tables in the same Supabase PostgreSQL database so stock and order updates can stay transactional. `docs/catalog-inventory-migration.sql` creates the shared product catalog, packaging barcodes, and an auditable stock movement ledger; it backfills current medicines and opening batch balances. This SQL is additive and idempotent, but has **not** been applied to Supabase in this work. Review it and apply it through the Supabase SQL Editor before deploying the new backend.
+
+The admin product screen accepts CSV imports using `admin/public/catalog-import-template.csv`. The source selector records EDA or supplier provenance; official retail prices are accepted only from EDA imports. Rows must include `nameAr` and either `barcode` or a stable `sourceReference`. The EDA site links to its registered-drug search service at `http://eservices.edaegypt.gov.eg/EDASearch/SearchRegDrugs.aspx`; no bulk feed is configured here, so import an authorized CSV export. Supplier Excel sheets must be saved as CSV first. No product file was supplied, so the catalog is not populated with unverified or fabricated entries.
+
+The staff app scans a barcode to look up the global catalog, link a local medicine if needed, receive a batch, or count a selected batch. Manual barcode entry is available when camera access is unavailable. The backend records receipts, stock counts, adjustments, order deductions, and returns in `stock_movements`; it uses FEFO batch ordering when orders consume stock.
 
 ## Backend environment
 
@@ -36,7 +47,7 @@ Flutter and NestJS now use the same Supabase Auth user UUID. The profile role is
 
 ## Important limitations before production
 
-- The admin Next.js screen in this archive still contains demo seed data and must be wired to the authenticated API before it is used operationally.
-- Flutter currently queries Supabase directly. Its RLS policies must remain the enforcement layer for direct client access; do not expose service-role credentials.
-- Inventory movements are not stored in the current eight-table schema. This implementation updates batch quantities but does not yet provide a full stock movement audit log.
-- Build/deployment verification could not be completed in this environment because package installation/Prisma CLI validation timed out. Run `npm ci`, `npx prisma validate`, `npx prisma generate`, and `npm run build` in the backend before deploying.
+- The guest-checkout and catalog/inventory SQL must be applied and verified before deploying the corresponding backend changes. The new tables are deliberately unavailable to anonymous and authenticated PostgREST clients; use the authenticated backend endpoints.
+- The scanner and staff stock/order screens require `BACKEND_API_URL` to include the API prefix (for example, `/api/v1`) and camera permission on the device. Flutter is not installed in this environment, so run `flutter pub get` and `flutter analyze lib` in `staff_app` or let the Android workflow verify the scanner build.
+- The catalog import creates and updates records only from administrator-supplied CSV files; it does not scrape EDA or supplier websites. Verify every imported registration, price, barcode, and prescription flag against the source before making products available for sale.
+- No migration was applied to Supabase and no new catalog rows were imported during this work. Run `npx prisma validate`, `npx prisma generate`, and `npm run build` in `backend` before deploying.
