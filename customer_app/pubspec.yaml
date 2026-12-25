@@ -8,9 +8,13 @@ dependencies:
   flutter:
     sdk: flutter
   supabase_flutter: ^2.8.0
+<<<<<<< HEAD
   shared_preferences: ^2.3.2
   http: ^1.2.2
   image_picker: ^1.1.2
+=======
+  http: ^1.2.2
+>>>>>>> 2af1252f9481d80af5b3298d1f9f452ac367e2d4
   intl: ^0.19.0
 dev_dependencies:
   flutter_test:
