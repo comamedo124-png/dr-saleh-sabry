@@ -1,4 +1,4 @@
-import { ValidationPipe } from '@nestjs/common';
+import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
@@ -6,8 +6,7 @@ import { json } from 'express';
 import helmet from 'helmet';
 import { AppModule } from './app.module';
 
-export async function createApp() {
-  const app = await NestFactory.create(AppModule, { bodyParser: false });
+export function configureApp(app: INestApplication) {
   const config = app.get(ConfigService);
   const isProduction = config.get('NODE_ENV') === 'production';
   const allowedOrigins = (config.get<string>('ALLOWED_ORIGINS') ?? '')
@@ -53,4 +52,9 @@ export async function createApp() {
   SwaggerModule.setup('api/docs', app, document);
 
   return app;
+}
+
+export async function createApp() {
+  const app = await NestFactory.create(AppModule, { bodyParser: false });
+  return configureApp(app);
 }
