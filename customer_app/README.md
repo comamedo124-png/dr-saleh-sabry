@@ -1,40 +1,33 @@
 # تطبيق العملاء — DR saleh sabry
 
-Flutter app connected to the existing Supabase project.
+تطبيق Flutter للعملاء، يبدأ مباشرة بكتالوج الأدوية ولا يفرض إنشاء حساب أو تسجيل الدخول للتصفح وإرسال طلبات المنتجات التي لا تتطلب وصفة طبية.
 
-## Run
+## التشغيل محليًا
+
 ```bash
 flutter pub get
-<<<<<<< HEAD
-flutter run --dart-define=SUPABASE_URL=https://fsdaxuxilliofkgldcki.supabase.co --dart-define=SUPABASE_PUBLISHABLE_KEY=YOUR_PUBLISHABLE_KEY --dart-define=BACKEND_API_URL=https://YOUR_API_DOMAIN/api/v1
-=======
 flutter run \
   --dart-define=SUPABASE_URL=https://fsdaxuxilliofkgldcki.supabase.co \
   --dart-define=SUPABASE_PUBLISHABLE_KEY=YOUR_PUBLISHABLE_KEY \
-  --dart-define=BACKEND_API_URL=https://YOUR_API_HOST
->>>>>>> 2af1252f9481d80af5b3298d1f9f452ac367e2d4
+  --dart-define=BACKEND_API_URL=https://dr-saleh-sabry-backend-api.vercel.app/api/v1
 ```
 
-Never put a Supabase service-role key in the app. Use only the publishable/anon key and enforce access with RLS.
+## السلوك والبيانات
+- التصفح والبحث والسلة متاحة دون تسجيل دخول.
+- تُحمّل المنتجات والكميات وأسعار البيع من RPC آمن باسم `get_public_catalog`.
+- تُحفظ السلة محليًا على الجهاز.
+- عند تأكيد الطلب، يرسل التطبيق معرفات المنتجات والكميات وبيانات الاتصال إلى NestJS؛ الخادم يعيد احتساب السعر ويتحقق من المخزون ويخصم الدفعات داخل معاملة قاعدة البيانات.
+- يمكن للعميل إرسال طلب ضيف للأدوية التي لا تتطلب روشتة، مع الاسم ورقم الهاتف والعنوان.
+- تسجيل الدخول اختياري، ويُستخدم لميزات الحساب ورفع الروشتات. الأدوية التي تتطلب وصفة تحتاج حسابًا وروشتة معتمدة.
+- لا تضع مفتاح Supabase service-role أو أي سر خادمي داخل تطبيق Flutter.
 
-Enable anonymous sign-ins in Supabase Auth. The app creates and persists a guest session automatically; customers do not need to register or log in. `BACKEND_API_URL` must point to the deployed NestJS API host. Orders are submitted to `/api/v1/orders`; the server validates stock and prices, and the customer's name, phone, and delivery address are included in the order note for the administration dashboard. The customer app does not write to Supabase tables directly.
+## نشر تطبيق الويب على Vercel
+أنشئ مشروع Vercel مرتبطًا بهذا المستودع واجعل `customer_app` هو Root Directory. اضبط متغيرات Production وPreview:
+- `SUPABASE_URL`
+- `SUPABASE_PUBLISHABLE_KEY`
+- `BACKEND_API_URL` — يجب أن ينتهي بـ `/api/v1`.
 
-## Deploy the web app to Vercel
+سكربت البناء يثبت Flutter، ويحل الاعتماديات، ويشغّل التحليل، ثم يبني Flutter Web.
 
-<<<<<<< HEAD
-Create a Vercel project from this repository with `customer_app` as its root directory. Add `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, and `BACKEND_API_URL` as Production environment variables. `BACKEND_API_URL` must end in `/api/v1`; it is required to submit orders but not to browse the catalog or use the local cart.
-
-Guest browsing uses the safe Supabase RPC `get_public_catalog`; apply `backend/docs/guest-checkout.sql` to the existing project before deploying this version. The catalog RPC exposes sale prices and available quantity only, not purchase costs. The cart is stored locally on the device. Checkout sends product IDs and quantities to the backend; the server calculates prices and stock. Guests can order non-prescription products with a contact name, phone, and delivery address. Prescription products require a signed-in account and an approved prescription.
-=======
-Create a Vercel project from this repository with `customer_app` as its root directory. Add `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, and `BACKEND_API_URL` as Production environment variables. The Vercel build script installs Flutter, checks the Dart sources, and builds the static web app.
->>>>>>> 2af1252f9481d80af5b3298d1f9f452ac367e2d4
-
-## Build Android APK
-
-The GitHub Actions workflow builds Android APKs and a customer web artifact. Add `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, and `BACKEND_API_URL` as repository Actions secrets, then run **Build DR Saleh Android APKs** from the Actions tab. The generated APKs and customer web build are downloadable workflow artifacts.
-
-<<<<<<< HEAD
-Account creation and sign-in are optional for browsing and cart use. Signed-in customers can view their account orders and upload prescriptions. Validate the private `prescriptions` storage bucket policies and complete the backend deployment before processing real orders.
-=======
-The customer app opens directly on the medicine catalog, supports a shopping cart and checkout without a customer account, and sends orders to the backend for the administration API. Configure the `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, and `BACKEND_API_URL` GitHub Actions secrets to build order-enabled artifacts.
->>>>>>> 2af1252f9481d80af5b3298d1f9f452ac367e2d4
+## بناء Android APK
+يشغّل Workflow `Build DR Saleh Android APKs` بناء تطبيق العميل والموظف. أضف `SUPABASE_URL` و`SUPABASE_PUBLISHABLE_KEY` كـ GitHub Actions secrets، وأضف `BACKEND_API_URL` كـ repository variable أو secret. ستُرفع ملفات APK ونسخة الويب كـ Workflow artifacts.
