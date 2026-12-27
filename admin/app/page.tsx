@@ -52,6 +52,8 @@ type Batch = {
 type Order = {
   id: string;
   customer: string;
+  phone: string;
+  address: string;
   date: string;
   total: number;
   status: string;
@@ -115,6 +117,8 @@ type ApiOrder = {
   createdAt: string;
   customer?: { fullName?: string | null; phone?: string | null } | null;
   contactName?: string | null;
+  contactPhone?: string | null;
+  deliveryAddress?: string | null;
   items?: unknown[];
 };
 
@@ -268,6 +272,8 @@ async function loadAdminData(): Promise<AdminData> {
     orders: ordersResponse.map((order) => ({
       id: order.id,
       customer: order.customer?.fullName ?? order.contactName ?? "عميل",
+      phone: order.customer?.phone ?? order.contactPhone ?? "—",
+      address: order.deliveryAddress ?? "—",
       date: displayDate(order.createdAt),
       total: numberValue(order.total),
       status: order.status,
@@ -430,7 +436,7 @@ export default function Home() {
     const orders = data?.orders ?? [];
     const term = query.trim().toLowerCase();
     return orders.filter((order) =>
-      `${order.id} ${order.customer} ${order.status}`.toLowerCase().includes(term),
+      `${order.id} ${order.customer} ${order.phone} ${order.address} ${order.status}`.toLowerCase().includes(term),
     );
   }, [data?.orders, query]);
 
@@ -1046,8 +1052,8 @@ function Orders({
 function OrderTable({ rows, change }: { rows: Order[]; change?: (id: string, status: string) => void }) {
   return (
     <div style={{ overflowX: "auto" }}>
-      <table><thead><tr><th>رقم الطلب</th><th>العميل</th><th>التاريخ</th><th>الإجمالي</th><th>الدفع</th><th>الحالة</th>{change && <th>تحديث</th>}</tr></thead>
-        <tbody>{rows.map((order) => <tr key={order.id}><td><b>{order.id.slice(0, 8)}</b></td><td>{order.customer}</td><td>{order.date}</td><td><b>{egp(order.total)}</b></td><td>{order.payment}</td><td><span className={`badge ${order.status === "CANCELLED" ? "red" : order.status === "PENDING" ? "warn" : ""}`}>{orderLabels[order.status] ?? order.status}</span></td>{change && <td><select aria-label="تحديث حالة الطلب" value="" onChange={(event) => { if (event.target.value) change(order.id, event.target.value); }} disabled={!orderChoices[order.status]?.length}><option value="">{orderLabels[order.status] ?? "الحالة"}</option>{(orderChoices[order.status] ?? []).map((status) => <option value={status} key={status}>{orderLabels[status]}</option>)}</select></td>}</tr>)}</tbody>
+      <table><thead><tr><th>رقم الطلب</th><th>العميل</th><th>الهاتف</th><th>عنوان التوصيل</th><th>التاريخ</th><th>الإجمالي</th><th>الدفع</th><th>الحالة</th>{change && <th>تحديث</th>}</tr></thead>
+        <tbody>{rows.map((order) => <tr key={order.id}><td><b>{order.id.slice(0, 8)}</b></td><td>{order.customer}</td><td>{order.phone || "—"}</td><td>{order.address || "—"}</td><td>{order.date}</td><td><b>{egp(order.total)}</b></td><td>{order.payment}</td><td><span className={`badge ${order.status === "CANCELLED" ? "red" : order.status === "PENDING" ? "warn" : ""}`}>{orderLabels[order.status] ?? order.status}</span></td>{change && <td><select aria-label="تحديث حالة الطلب" value="" onChange={(event) => { if (event.target.value) change(order.id, event.target.value); }} disabled={!orderChoices[order.status]?.length}><option value="">{orderLabels[order.status] ?? "الحالة"}</option>{(orderChoices[order.status] ?? []).map((status) => <option value={status} key={status}>{orderLabels[status]}</option>)}</select></td>}</tr>)}</tbody>
       </table>
       {!rows.length && <p className="hint">لا توجد طلبات.</p>}
     </div>
