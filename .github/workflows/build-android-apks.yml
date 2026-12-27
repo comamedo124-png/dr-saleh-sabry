@@ -15,7 +15,7 @@ permissions:
 
 env:
   SUPABASE_URL: https://fsdaxuxilliofkgldcki.supabase.co
-  BACKEND_API_URL: https://dr-saleh-sabry-backend-api.vercel.app/api/v1
+  BACKEND_API_URL: https://dr-saleh-sabry-backend-api-kmutari373-8165s-projects.vercel.app/api/v1
 
 jobs:
   customer-apk:
