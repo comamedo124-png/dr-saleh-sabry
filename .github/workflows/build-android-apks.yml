@@ -48,25 +48,16 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
-<<<<<<< HEAD
-          BACKEND_API_URL: ${{ vars.BACKEND_API_URL }}
-        run: >-
-          flutter build apk --release
-          --dart-define=SUPABASE_URL="$SUPABASE_URL"
-          --dart-define=SUPABASE_PUBLISHABLE_KEY="$SUPABASE_PUBLISHABLE_KEY"
-          --dart-define=BACKEND_API_URL="$BACKEND_API_URL"
-=======
-          BACKEND_API_URL: ${{ secrets.BACKEND_API_URL }}
+          BACKEND_API_URL: ${{ vars.BACKEND_API_URL || secrets.BACKEND_API_URL }}
         run: |
           if [ "${{ matrix.app }}" = "customer" ] && [ -z "$BACKEND_API_URL" ]; then
-            echo "Set the BACKEND_API_URL Actions secret to build the customer app." >&2
+            echo "Set BACKEND_API_URL as a repository variable or Actions secret." >&2
             exit 1
           fi
           flutter build apk --release \
             --dart-define=SUPABASE_URL="$SUPABASE_URL" \
             --dart-define=SUPABASE_PUBLISHABLE_KEY="$SUPABASE_PUBLISHABLE_KEY" \
             --dart-define=BACKEND_API_URL="$BACKEND_API_URL"
->>>>>>> 2af1252f9481d80af5b3298d1f9f452ac367e2d4
       - name: Generate customer web platform
         if: matrix.app == 'customer'
         run: flutter create --platforms=web --project-name "${{ matrix.project_name }}" .
@@ -75,25 +66,16 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
-<<<<<<< HEAD
-          BACKEND_API_URL: ${{ vars.BACKEND_API_URL }}
-        run: >-
-          flutter build web --release
-          --dart-define=SUPABASE_URL="$SUPABASE_URL"
-          --dart-define=SUPABASE_PUBLISHABLE_KEY="$SUPABASE_PUBLISHABLE_KEY"
-          --dart-define=BACKEND_API_URL="$BACKEND_API_URL"
-=======
-          BACKEND_API_URL: ${{ secrets.BACKEND_API_URL }}
+          BACKEND_API_URL: ${{ vars.BACKEND_API_URL || secrets.BACKEND_API_URL }}
         run: |
           if [ -z "$BACKEND_API_URL" ]; then
-            echo "Set the BACKEND_API_URL Actions secret to build the customer web app." >&2
+            echo "Set BACKEND_API_URL as a repository variable or Actions secret." >&2
             exit 1
           fi
           flutter build web --release \
             --dart-define=SUPABASE_URL="$SUPABASE_URL" \
             --dart-define=SUPABASE_PUBLISHABLE_KEY="$SUPABASE_PUBLISHABLE_KEY" \
             --dart-define=BACKEND_API_URL="$BACKEND_API_URL"
->>>>>>> 2af1252f9481d80af5b3298d1f9f452ac367e2d4
       - name: Upload customer web artifact
         if: matrix.app == 'customer'
         uses: actions/upload-artifact@v4
