@@ -1,30 +1,26 @@
 name: Build DR Saleh Android APKs
 
 on:
-  workflow_dispatch:
   push:
+    branches:
+      - main
     paths:
       - 'customer_app/**'
       - 'staff_app/**'
       - '.github/workflows/build-android-apks.yml'
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+env:
+  SUPABASE_URL: https://fsdaxuxilliofkgldcki.supabase.co
+  BACKEND_API_URL: https://dr-saleh-sabry-backend-api.vercel.app/api/v1
 
 jobs:
-  build:
-    name: Build ${{ matrix.app }} APK
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - app: customer
-            directory: customer_app
-            project_name: dr_saleh_customer
-          - app: staff
-            directory: staff_app
-            project_name: dr_saleh_staff
-    defaults:
-      run:
-        working-directory: ${{ matrix.directory }}
+  customer-apk:
+    name: Build customer Android APK and web
+    runs-on: ubuntu-22.04
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -32,62 +28,89 @@ jobs:
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: '17'
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
           channel: stable
           cache: true
-      - name: Generate Android project files
-        run: flutter create --platforms=android --project-name "${{ matrix.project_name }}" .
-      - name: Install dependencies
-        run: flutter pub get
-      - name: Analyze Dart code
-        run: flutter analyze lib --no-fatal-infos
-      - name: Build release APK
+      - name: Build customer APK
+        working-directory: customer_app
         env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
-          BACKEND_API_URL: ${{ vars.BACKEND_API_URL || secrets.BACKEND_API_URL }}
         run: |
-          if [ "${{ matrix.app }}" = "customer" ] && [ -z "$BACKEND_API_URL" ]; then
-            echo "Set BACKEND_API_URL as a repository variable or Actions secret." >&2
+          if [ -z "$SUPABASE_PUBLISHABLE_KEY" ]; then
+            echo "Missing GitHub Actions secret SUPABASE_PUBLISHABLE_KEY." >&2
             exit 1
           fi
+          flutter create --platforms=android --project-name dr_saleh_customer .
+          flutter pub get
+          flutter analyze lib --no-fatal-infos
           flutter build apk --release \
             --dart-define=SUPABASE_URL="$SUPABASE_URL" \
             --dart-define=SUPABASE_PUBLISHABLE_KEY="$SUPABASE_PUBLISHABLE_KEY" \
             --dart-define=BACKEND_API_URL="$BACKEND_API_URL"
-      - name: Generate customer web platform
-        if: matrix.app == 'customer'
-        run: flutter create --platforms=web --project-name "${{ matrix.project_name }}" .
-      - name: Build customer web app
-        if: matrix.app == 'customer'
+      - name: Build customer web
+        working-directory: customer_app
         env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
-          BACKEND_API_URL: ${{ vars.BACKEND_API_URL || secrets.BACKEND_API_URL }}
         run: |
-          if [ -z "$BACKEND_API_URL" ]; then
-            echo "Set BACKEND_API_URL as a repository variable or Actions secret." >&2
-            exit 1
-          fi
+          flutter create --platforms=web --project-name dr_saleh_customer .
           flutter build web --release \
             --dart-define=SUPABASE_URL="$SUPABASE_URL" \
             --dart-define=SUPABASE_PUBLISHABLE_KEY="$SUPABASE_PUBLISHABLE_KEY" \
             --dart-define=BACKEND_API_URL="$BACKEND_API_URL"
-      - name: Upload customer web artifact
-        if: matrix.app == 'customer'
+      - name: Upload customer APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: dr-saleh-customer-apk
+          path: customer_app/build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload customer web
         uses: actions/upload-artifact@v4
         with:
           name: dr-saleh-customer-web
-          path: ${{ matrix.directory }}/build/web
+          path: customer_app/build/web
           if-no-files-found: error
           retention-days: 14
-      - name: Upload APK artifact
+
+  staff-apk:
+    name: Build staff Android APK
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Build staff APK
+        working-directory: staff_app
+        env:
+          SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+        run: |
+          if [ -z "$SUPABASE_PUBLISHABLE_KEY" ]; then
+            echo "Missing GitHub Actions secret SUPABASE_PUBLISHABLE_KEY." >&2
+            exit 1
+          fi
+          flutter create --platforms=android --project-name dr_saleh_staff .
+          flutter pub get
+          flutter analyze lib --no-fatal-infos
+          flutter build apk --release \
+            --dart-define=SUPABASE_URL="$SUPABASE_URL" \
+            --dart-define=SUPABASE_PUBLISHABLE_KEY="$SUPABASE_PUBLISHABLE_KEY" \
+            --dart-define=BACKEND_API_URL="$BACKEND_API_URL"
+      - name: Upload staff APK
         uses: actions/upload-artifact@v4
         with:
-          name: dr-saleh-${{ matrix.app }}-apk
-          path: ${{ matrix.directory }}/build/app/outputs/flutter-apk/app-release.apk
+          name: dr-saleh-staff-apk
+          path: staff_app/build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
           retention-days: 14
